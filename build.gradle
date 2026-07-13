@@ -1,0 +1,104 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.paypay.automation'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Playwright for browser automation
+    implementation 'com.microsoft.playwright:playwright:1.49.0'
+
+    // JSON processing
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.1'
+
+    // REST API testing (optional, for API validation)
+    implementation 'io.rest-assured:rest-assured:5.4.0'
+
+    // Logging
+    implementation 'org.slf4j:slf4j-api:2.0.13'
+    testRuntimeOnly 'ch.qos.logback:logback-classic:1.5.6'
+
+    // JUnit 5 for test execution
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.junit.platform:junit-platform-suite-api:1.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-suite-engine:1.10.2'
+
+    // Cucumber for BDD
+    testImplementation 'io.cucumber:cucumber-java:7.20.1'
+    testImplementation 'io.cucumber:cucumber-junit-platform-engine:7.20.1'
+    testImplementation 'io.cucumber:cucumber-picocontainer:7.20.1'
+
+    // Optional: Parallel execution with Courgette
+    // testImplementation 'io.github.prashant-ramcharan:courgette-jvm:6.18.1'
+    // testRuntimeOnly 'org.junit.vintage:junit-vintage-engine:5.10.2'
+}
+
+// Gradle task to install Playwright browsers
+def playwrightCliMain = 'com.microsoft.playwright.CLI'
+
+tasks.register('playwrightInstall', JavaExec) {
+    group = 'verification'
+    description = 'Installs Playwright browser binaries'
+
+    workingDir = projectDir
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass.set(playwrightCliMain)
+
+    // Accept self-signed certificates (for corporate proxies)
+    environment 'NODE_TLS_REJECT_UNAUTHORIZED', '0'
+
+    // Default: chromium only. Override with: -PplaywrightBrowsers=chromium,firefox,webkit
+    def browsers = (project.findProperty('playwrightBrowsers') ?: 'chromium').toString()
+            .split(',')
+            .collect { it.trim() }
+            .findAll { !it.isBlank() }
+
+    args = ['install'] + browsers
+}
+
+test {
+    useJUnitPlatform()
+
+    // Accept self-signed certificates
+    environment 'NODE_TLS_REJECT_UNAUTHORIZED', '0'
+
+    // Cucumber configuration
+    systemProperty 'cucumber.publish.quiet', 'true'
+    systemProperty 'cucumber.plugin', 'pretty, html:build/reports/cucumber/cucumber-report.html, json:build/reports/cucumber/cucumber-report.json'
+
+    // Optional: Filter tests by tags
+    // systemProperty 'cucumber.filter.tags', 'not @ignore'
+
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+        showStandardStreams = false
+    }
+}
+
+// Task to run tests with specific tags
+tasks.register('smokeTest', Test) {
+    group = 'verification'
+    description = 'Runs smoke tests'
+    useJUnitPlatform()
+    systemProperty 'cucumber.filter.tags', '@smoke'
+}
+
+tasks.register('regressionTest', Test) {
+    group = 'verification'
+    description = 'Runs regression tests'
+    useJUnitPlatform()
+    systemProperty 'cucumber.filter.tags', '@regression'
+}
